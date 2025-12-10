@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Card } from './components/Card';
 import { Modal } from './components/Modal';
 import { Controls } from './components/Controls';
+import { RankingModal } from './components/RankingModal';
 import { Flashcard, FilterType } from './types';
 import { generateFlashcards, generateMascotCard } from './services/geminiService';
 
@@ -33,7 +34,7 @@ const App: React.FC = () => {
   // Initialize state with lazy initializers to read from localStorage
   const [cards, setCards] = useState<Flashcard[]>(() => {
     try {
-      const savedCards = localStorage.getItem('flashmind_cards_spicy'); // Changed key
+      const savedCards = localStorage.getItem('flashmind_cards_spicy');
       if (savedCards) {
         return JSON.parse(savedCards);
       }
@@ -45,7 +46,7 @@ const App: React.FC = () => {
 
   const [savedIds, setSavedIds] = useState<Set<string>>(() => {
     try {
-      const saved = localStorage.getItem('flashmind_saved_ids_spicy'); // Changed key
+      const saved = localStorage.getItem('flashmind_saved_ids_spicy');
       if (saved) {
         return new Set(JSON.parse(saved));
       }
@@ -54,6 +55,22 @@ const App: React.FC = () => {
     }
     return new Set();
   });
+
+  // Ranking List State (IDs)
+  const [rankingList, setRankingList] = useState<Flashcard[]>(() => {
+    try {
+      // Changed key to v2 for Top 3 migration
+      const saved = localStorage.getItem('flashmind_ranking_spicy_v2');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch (e) {
+      console.error("Failed to load ranking from storage", e);
+    }
+    return [];
+  });
+
+  const [isRankingOpen, setIsRankingOpen] = useState(false);
 
   // Dark Mode State
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
@@ -76,7 +93,7 @@ const App: React.FC = () => {
   // Persistence Effects
   useEffect(() => {
     try {
-      localStorage.setItem('flashmind_cards_spicy', JSON.stringify(cards)); // Changed key
+      localStorage.setItem('flashmind_cards_spicy', JSON.stringify(cards));
     } catch (e) {
       console.error("Failed to save cards to storage", e);
     }
@@ -84,11 +101,19 @@ const App: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem('flashmind_saved_ids_spicy', JSON.stringify(Array.from(savedIds))); // Changed key
+      localStorage.setItem('flashmind_saved_ids_spicy', JSON.stringify(Array.from(savedIds)));
     } catch (e) {
       console.error("Failed to save saved IDs to storage", e);
     }
   }, [savedIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('flashmind_ranking_spicy_v2', JSON.stringify(rankingList));
+    } catch (e) {
+      console.error("Failed to save ranking to storage", e);
+    }
+  }, [rankingList]);
 
   // Dark Mode Effect
   useEffect(() => {
@@ -135,11 +160,9 @@ const App: React.FC = () => {
       }));
       
       setCards(prev => {
-        // Only add cards that don't duplicate existing ones (basic check by word + definition)
         return [...prev, ...reIndexedNewCards];
       });
 
-      // Reset filters so user sees new cards
       setActiveCategory(FilterType.ALL);
       setShowSavedOnly(false);
     } catch (e) {
@@ -157,8 +180,6 @@ const App: React.FC = () => {
       mascotCard.number = cards.length + 1;
       
       setCards(prev => [...prev, mascotCard]);
-      
-      // Auto-open the mascot card
       setSelectedCard(mascotCard);
       setActiveCategory(FilterType.ALL);
       setShowSavedOnly(false);
@@ -170,7 +191,6 @@ const App: React.FC = () => {
   };
 
   const handleRandom = () => {
-    // If viewing saved only, pick random from saved
     const pool = filteredCards.length > 0 ? filteredCards : cards;
     if (pool.length === 0) return;
     const randomIndex = Math.floor(Math.random() * pool.length);
@@ -194,11 +214,47 @@ const App: React.FC = () => {
     setShowSavedOnly(prev => !prev);
   };
 
+  // Ranking Handlers (Top 3)
+  const handleToggleRanking = (card: Flashcard, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setRankingList(prev => {
+      const exists = prev.find(c => c.id === card.id);
+      if (exists) {
+        return prev.filter(c => c.id !== card.id);
+      } else {
+        if (prev.length >= 3) {
+          alert("TOP 3는 최대 3개까지만 선택할 수 있습니다.");
+          return prev;
+        }
+        return [...prev, card];
+      }
+    });
+  };
+
+  const handleReorderRanking = (fromIndex: number, toIndex: number) => {
+    setRankingList(prev => {
+      const newList = [...prev];
+      const [moved] = newList.splice(fromIndex, 1);
+      newList.splice(toIndex, 0, moved);
+      return newList;
+    });
+  };
+
+  const handleRemoveFromRanking = (card: Flashcard) => {
+    setRankingList(prev => prev.filter(c => c.id !== card.id));
+  };
+
+  const getRankIndex = (cardId: string) => {
+    const index = rankingList.findIndex(c => c.id === cardId);
+    return index !== -1 ? index + 1 : undefined;
+  };
+
   // Close modal on escape key
   useEffect(() => {
     const handleEsc = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSelectedCard(null);
+        setIsRankingOpen(false);
       }
     };
     window.addEventListener('keydown', handleEsc);
@@ -233,7 +289,7 @@ const App: React.FC = () => {
         </h1>
         <p className="text-base md:text-lg text-slate-600 dark:text-slate-400 font-light max-w-2xl mx-auto leading-relaxed break-keep">
           곱게 포장해서 전하는 우아한 <span className="font-semibold text-rose-600 dark:text-rose-400">팩트 폭격.</span><br/>
-          마음에 드는 조언을 <strong>보관함</strong>에 담아 살포시 전송하세요.
+          <strong>TOP 3</strong> 카드를 선정해 올해의 정신 개조를 시작하세요.
         </p>
       </header>
 
@@ -249,13 +305,15 @@ const App: React.FC = () => {
         onGenerate={handleGenerate}
         onMascot={handleMascot}
         isGenerating={isGenerating}
+        rankingCount={rankingList.length}
+        onOpenRanking={() => setIsRankingOpen(true)}
       />
 
-      {/* Info Banner - Visual separation */}
+      {/* Info Banner */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8 mt-2 animate-fade-in-up" style={{ animationDelay: '100ms' }}>
         <div className="bg-white/60 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 rounded-xl p-4 text-xs md:text-sm text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2 shadow-[0_2px_8px_rgba(0,0,0,0.02)] text-center transition-colors">
           <svg className="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-          <p>카드를 클릭하면 <span className="font-medium text-slate-700 dark:text-slate-300">고해상도 이미지</span>로 저장할 수 있습니다.</p>
+          <p>카드의 <span className="inline-block align-middle w-4 h-4 bg-indigo-600 rounded-full text-[10px] text-white leading-none pt-0.5 mx-1 font-bold">+</span> 버튼을 눌러 TOP 3를 선정하세요.</p>
         </div>
       </div>
 
@@ -305,6 +363,8 @@ const App: React.FC = () => {
               onClick={setSelectedCard}
               isSaved={savedIds.has(card.id)}
               onToggleSave={toggleSave}
+              rankIndex={getRankIndex(card.id)}
+              onToggleRank={handleToggleRanking}
               style={{ animationDelay: `${index * 50}ms` }}
             />
           ))}
@@ -317,6 +377,15 @@ const App: React.FC = () => {
         onClose={() => setSelectedCard(null)} 
         isSaved={selectedCard ? savedIds.has(selectedCard.id) : false}
         onToggleSave={toggleSave}
+      />
+
+      {/* Ranking Modal */}
+      <RankingModal
+        isOpen={isRankingOpen}
+        onClose={() => setIsRankingOpen(false)}
+        rankingList={rankingList}
+        onReorder={handleReorderRanking}
+        onRemove={handleRemoveFromRanking}
       />
 
     </div>

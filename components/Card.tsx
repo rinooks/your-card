@@ -6,10 +6,12 @@ interface CardProps {
   onClick: (card: Flashcard) => void;
   isSaved?: boolean;
   onToggleSave?: (id: string, e: React.MouseEvent) => void;
+  rankIndex?: number; // 1-based index, if undefined/null -> not in rank list
+  onToggleRank?: (card: Flashcard, e: React.MouseEvent) => void;
   style?: React.CSSProperties;
 }
 
-// Helper for category-based theming (Updated for Spicy Version)
+// Helper for category-based theming (Spicy Version)
 const getCategoryColor = (category: string) => {
   // Fact / Reality / Intelligence -> Blue/Cold
   if (category.includes('지능') || category.includes('팩트') || category.includes('현실') || category.includes('객관')) 
@@ -34,8 +36,17 @@ const getCategoryColor = (category: string) => {
   return 'group-hover:border-slate-400 dark:group-hover:border-slate-500 group-hover:shadow-slate-200/50 dark:group-hover:shadow-slate-800/30';
 };
 
-export const Card: React.FC<CardProps> = ({ card, onClick, isSaved = false, onToggleSave, style }) => {
+export const Card: React.FC<CardProps> = ({ 
+  card, 
+  onClick, 
+  isSaved = false, 
+  onToggleSave, 
+  rankIndex,
+  onToggleRank,
+  style 
+}) => {
   const themeClass = getCategoryColor(card.category);
+  const isRanked = rankIndex !== undefined && rankIndex !== null;
 
   return (
     <div 
@@ -43,7 +54,26 @@ export const Card: React.FC<CardProps> = ({ card, onClick, isSaved = false, onTo
       style={style}
       className={`group relative bg-gradient-to-br from-white to-slate-100/50 dark:from-slate-900 dark:to-slate-800 rounded-2xl shadow-[0_6px_20px_rgba(0,0,0,0.08)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.4)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.12)] dark:hover:shadow-[0_12px_32px_rgba(0,0,0,0.5)] hover:-translate-y-1 border border-slate-200/80 dark:border-slate-700/60 cursor-pointer transition-all duration-300 flex flex-col items-center text-center p-6 aspect-[3/4] animate-fade-in-up opacity-0 ${themeClass}`}
     >
-      {/* Save Button */}
+      {/* Rank Button (Top Left) */}
+      <button
+        onClick={(e) => onToggleRank && onToggleRank(card, e)}
+        className={`absolute top-4 left-4 z-10 p-2 rounded-full transition-all focus:outline-none ${
+          isRanked 
+            ? 'bg-indigo-600 text-white shadow-md hover:bg-indigo-700 hover:scale-110' 
+            : 'text-slate-300 dark:text-slate-600 hover:text-indigo-500 dark:hover:text-indigo-400 hover:scale-110'
+        }`}
+        title={isRanked ? "순위에서 제거" : "우선순위 5에 추가"}
+      >
+        {isRanked ? (
+          <span className="font-bold text-sm w-5 h-5 flex items-center justify-center leading-none">{rankIndex}</span>
+        ) : (
+          <svg className="w-6 h-6 fill-current" viewBox="0 0 24 24">
+             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/>
+          </svg>
+        )}
+      </button>
+
+      {/* Save Button (Top Right) */}
       <button 
         onClick={(e) => onToggleSave && onToggleSave(card.id, e)}
         className="absolute top-4 right-4 z-10 p-2 text-slate-300 dark:text-slate-600 hover:text-rose-500 dark:hover:text-rose-400 hover:scale-110 transition-all focus:outline-none"
